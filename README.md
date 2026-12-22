@@ -1,6 +1,6 @@
 # MaVi
 
-Anharmonic molecular vibrations with Python, SciPy and a Rust matrix-free product-space kernel. The original Fortran source is preserved under the local tag `legacy-fortran` (4fef8bf) and remains in `src/`. See [architecture and references](docs/architecture.md) for the roadmap.
+Anharmonic molecular vibrations with Python, SciPy and a Rust matrix-free product-space kernel. The original Fortran source is preserved under the tag `legacy-fortran` (4fef8bf) and remains in `src/`. See [architecture and references](docs/architecture.md) for the roadmap.
 
 ## Install and test
 
@@ -54,6 +54,26 @@ gfortran -isysroot "$(xcrun --show-sdk-path)" -std=legacy -ffree-line-length-non
 ./mavi < mavi.inp > out
 ```
 
+## Selected VCI and second-order corrections
+
+For the harmonic operator `h` above, compare four low roots against the same 97-product capped space.
+
+```python
+from mavi import CM, selected_vci
+
+result = selected_vci(h, roots=4, total=8, active=2, max_quanta=6,
+                      seed_total=1, threshold=1e-4)
+print(result.dimensions)  # (4, 44, 59, 61)
+print(result.spectrum.energies * CM)
+print(result.corrected_energies * CM)
+```
+
+Start with all products through `seed_total` within the caps. Rust generates directly connected external products, sums terms for each parent–destination pair and selects a destination if any |H_ai C_ir| exceeds the threshold in hartree. Recompute the lowest roots in the enlarged space until no additions remain. With PT2 enabled, a coupled denominator within `denominator_tol` also triggers inclusion. The final Epstein–Nesbet correction sums squared total couplings over external products divided by the root energy minus the product diagonal. Corrections are separate from variational energies and exclude states beyond the caps.
+
+On this example the ground energy is 4634.069331 cm⁻¹ before PT2 and 4634.066426 cm⁻¹ after PT2, compared with 4634.066224 cm⁻¹ in the entire capped space. Check each root under tighter thresholds. A loose threshold of 1e-3 misses the low overtone in this example. Include all desired symmetry sectors in the seed. Even a zero threshold cannot discover disconnected sectors. The solver orders roots by energy and does not track character through crossings.
+
+This first implementation scans all direct connections and stores the external frontier in memory. `max_states` bounds the variational dimension only. It raises if the seed or an expansion would exceed the limit. `maxiter` limits the number of eigensolves. Set `pt2=False` to disable the perturbative correction and intruder promotion.
+
 ## Interfaces and limits
 
 - Use mass-weighted atomic units internally. `ForceField(modes, terms, reference)` takes Taylor coefficients including inverse factorials. For example `(0,0,1)` is the key for Q₀²Q₁. The optional absolute electronic energy is separate. The legacy reader accepts the zero-origin energy format in the fixture. Absent terms are zero.
@@ -61,7 +81,7 @@ gfortran -isysroot "$(xcrun --show-sdk-path)" -std=legacy -ffree-line-length-non
 - `vpt2(pes, state)` implements nonresonant vibrational second-order theory at a stationary point with diagonal harmonic Hessian. It rejects the legacy example's nonzero gradient. It raises on coupled near-zero denominators and has no polyad treatment yet.
 - `mavi.reference.pair_dvr(potential, frequencies, size)` samples anchored one- and two-mode cuts on harmonic DVR grids and decomposes pair grids with SciPy SVD. Rotate to modals before occupation truncation, since raw DVR indices label nodes. Grid convergence must be checked independently.
 - `mavi.reference.vcc_reference(modal, order=2)` uses the full space and SciPy exponential actions to test projected CC residuals. The 512-product limit is intentional. Verify the root against full VCI for small full-rank cases.
-- VCI uses Rust and Rayon for projected matrix-vector products and SciPy ARPACK for low roots. The basis, hash index and vectors must fit in local memory. Start with tight caps. Adaptive selection, distributed PETSc/SLEPc, production VCC and excited-state CC response remain planned.
+- VCI uses Rust and Rayon for projected matrix-vector products and SciPy ARPACK for low roots. The basis, hash index and vectors must fit in local memory. Start with tight caps. Distributed PETSc/SLEPc, production VCC and excited-state CC response remain planned.
 
 ## ASE and IQC smoke test
 

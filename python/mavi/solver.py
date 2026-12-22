@@ -84,7 +84,7 @@ class Operator:
             previous = energy
         raise RuntimeError("VSCF did not converge")
 
-    def project(self, total, active=None, max_quanta=None):
+    def project(self, total, active=None, max_quanta=None, *, max_states=None):
         """Cap total quanta, excited modes and individual occupations separately."""
         if max_quanta is not None and max_quanta < 0:
             raise ValueError("negative occupation limit")
@@ -104,7 +104,7 @@ class Operator:
             for c, ops in self.terms
         ]
         return ProductSpace(
-            sizes, total, len(self.sizes) if active is None else active, raw
+            sizes, total, len(self.sizes) if active is None else active, raw, max_states
         )
 
 
